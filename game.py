@@ -69,49 +69,84 @@ class Player(Entity):
         self.has_key = False
         self.invuln_timer = 0
         self.cooldown = 0
-        self.sprites = [
-            "character_beige_idle",
-            "character_beige_front",
-            "character_beige_walk_a",
-            "character_beige_walk_b",
-        ]
-    
+
+        # Direction the player is facing: "down", "up", "left", "right"
+        self.direction = "down"
+
+        # Animation configuration
+        self.anim_speed_run = 4     # faster when moving
+        self.anim_speed_idle = 10   # slower when idle
+        self.total_frames = 8       # 000..007
+
+    def _current_anim_prefix(self):
+        """Return the base name of the current animation, e.g. 'run_down' or 'idle_left'."""
+        state = "run" if self.is_moving else "idle"
+        return f"{state}_{self.direction}"
+
+    def _update_direction_from_input(self, dx, dy):
+        if dy < 0:
+            self.direction = "up"
+        elif dy > 0:
+            self.direction = "down"
+        elif dx < 0:
+            self.direction = "left"
+        elif dx > 0:
+            self.direction = "right"
+
     def update(self, sound_mgr):
         if self.lives <= 0:
             return
+
+        # Invulnerability timer
         if self.invuln_timer > 0:
             self.invuln_timer -= 1
+
+        # Handle movement input with small cooldown
         if self.cooldown > 0:
             self.cooldown -= 1
         elif not self.is_moving:
+            dx = dy = 0
             if keyboard.w or keyboard.up:
-                if self.move_to(0, -1): self.cooldown = 8
+                dy = -1
             elif keyboard.s or keyboard.down:
-                if self.move_to(0, 1): self.cooldown = 8
+                dy = 1
             elif keyboard.a or keyboard.left:
-                if self.move_to(-1, 0): self.cooldown = 8
+                dx = -1
             elif keyboard.d or keyboard.right:
-                if self.move_to(1, 0): self.cooldown = 8
-        
+                dx = 1
+
+            if dx != 0 or dy != 0:
+                self._update_direction_from_input(dx, dy)
+                if self.move_to(dx, dy):
+                    self.cooldown = 8
+
+        # Animation frame update
         self.counter += 1
-        speed = 6 if self.is_moving else 15
+        speed = self.anim_speed_run if self.is_moving else self.anim_speed_idle
         if self.counter >= speed:
             self.counter = 0
-            self.frame = (self.frame + 1) % 2
+            self.frame = (self.frame + 1) % self.total_frames
+
+        # Position interpolation
         self.update_position()
-    
+
     def take_damage(self):
         if not self.invuln_timer and self.lives > 0:
             self.lives -= 1
             self.invuln_timer = 60
             return True
         return False
-    
+
     def draw(self):
+        # Blink effect when invulnerable
         if self.invuln_timer and self.invuln_timer // 5 % 2:
             return
-        image = self.sprites[2 + self.frame] if self.is_moving else self.sprites[self.frame]
-        actor = Actor(image)
+
+        prefix = self._current_anim_prefix()       # e.g. "run_down"
+        frame_str = f"{self.frame:03}"            # 000..007
+        image_name = f"{prefix}{frame_str}"       # e.g. "run_down003"
+
+        actor = Actor(image_name)
         actor.pos = (self.x, self.y)
         actor.draw()
 
